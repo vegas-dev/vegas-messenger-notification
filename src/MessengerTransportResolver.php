@@ -8,6 +8,7 @@ use Vegas\MessengerNotification\Transports\MaxDirectTransport;
 use Vegas\MessengerNotification\Transports\NullTransport;
 use Vegas\MessengerNotification\Transports\TelegramDirectTransport;
 use Vegas\MessengerNotification\Transports\VegasServicesTransport;
+use Vegas\MessengerNotification\Transports\VegasProxyTransport;
 
 class MessengerTransportResolver
 {
@@ -23,6 +24,9 @@ class MessengerTransportResolver
 
 		if ($driver === 'vegas-services') {
 			return app(VegasServicesTransport::class);
+		}
+		if ($driver === 'vegas-proxy') {
+			return app(VegasProxyTransport::class);
 		}
 
 		if ($this->isDisabled($channel)) {

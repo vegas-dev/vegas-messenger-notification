@@ -64,6 +64,9 @@ abstract class AbstractMessengerChannel
 	private function defaultIdempotencyKey($notifiable, Notification $notification)
 	{
 		$id = method_exists($notifiable, 'getKey') ? $notifiable->getKey() : null;
+		if ($id === null && $this->transports->driver($this->channel()) === 'vegas-proxy') {
+			$id = $notification->id ?: bin2hex(random_bytes(16));
+		}
 
 		return hash('sha256', implode('|', [
 			get_class($notification),

@@ -4,12 +4,22 @@ namespace Vegas\MessengerNotification\Transports;
 
 use Illuminate\Notifications\Notification;
 use RuntimeException;
+use Throwable;
 use Vegas\MaxNotificationChannel\MaxBotClient;
 use Vegas\MessengerNotification\Contracts\MessengerTransport;
 use Vegas\MessengerNotification\Messages\MessengerMessage;
+use Vegas\MessengerNotification\Support\MaxProxyClient;
+use Vegas\MessengerNotification\Support\ProxyConnection;
 
 class MaxDirectTransport implements MessengerTransport
 {
+	protected $proxy;
+
+	public function __construct(?ProxyConnection $proxy = null)
+	{
+		$this->proxy = $proxy;
+	}
+
 	public function send($channel, MessengerMessage $message, $notifiable, Notification $notification)
 	{
 		$chatId = config('messenger.channels.max.chat_id');
@@ -36,19 +46,26 @@ class MaxDirectTransport implements MessengerTransport
 			]];
 		}
 
-		$client = $this->client();
+		$client = $this->proxy ? new MaxProxyClient($this->proxy, (string) $chatId) : $this->client();
 
 		if ($message->hasDocument()) {
-			$message->assertReadableDocument();
-			$payload['attachments'][] = $client->uploadAttachmentFile(
-				'file',
-				$message->documentPath,
-				$message->documentFilename,
-				$message->documentMime
-			);
+			try {
+				$message->assertReadableDocument();
+				$payload['attachments'][] = $client->uploadAttachmentFile(
+					'file',
+					$message->documentPath,
+					$message->documentFilename,
+					$message->documentMime
+				);
+			} catch (Throwable $exception) {
+				if ($client instanceof MaxProxyClient) {
+					$client->reportAttachmentFailure((string) $chatId, $message->content);
+				}
+				throw $exception;
+			}
 		}
 
-		$messageId = ! $message->hasDocument() && method_exists($notifiable, 'jd')
+		$messageId = !$this->proxy && !$message->hasDocument() && method_exists($notifiable, 'jd')
 			? $notifiable->jd('max.message_id')
 			: null;
 
@@ -58,7 +75,7 @@ class MaxDirectTransport implements MessengerTransport
 
 		$response = $client->sendMessage($message->content, $chatId, $payload);
 
-		if ($response && ! $message->hasDocument() && method_exists($notifiable, 'jd')) {
+		if (!$this->proxy && $response && !$message->hasDocument() && method_exists($notifiable, 'jd')) {
 			$savedMessageId = isset($response['message_id'])
 				? $response['message_id']
 				: (isset($response['id']) ? $response['id'] : null);

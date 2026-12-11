@@ -11,10 +11,18 @@ use Telegram\Bot\HttpClients\GuzzleHttpClient;
 use Telegram\Bot\Objects\BaseObject;
 use Vegas\MessengerNotification\Contracts\MessengerTransport;
 use Vegas\MessengerNotification\Messages\MessengerMessage;
+use Vegas\MessengerNotification\Support\ProxyConnection;
 use Vegas\MessengerNotification\Support\ProxyResolver;
 
 class TelegramDirectTransport implements MessengerTransport
 {
+	protected $proxy;
+
+	public function __construct(?ProxyConnection $proxy = null)
+	{
+		$this->proxy = $proxy;
+	}
+
 	public function send($channel, MessengerMessage $message, $notifiable, Notification $notification)
 	{
 		$chatId = config('messenger.channels.telegram.chat_id');
@@ -42,7 +50,7 @@ class TelegramDirectTransport implements MessengerTransport
 				$message->documentPath,
 				$message->documentFilename
 			);
-			$response = $this->api()->sendDocument($payload);
+			$response = $this->messageApi()->sendDocument($payload);
 
 			return $this->normalize($response);
 		}
@@ -54,8 +62,8 @@ class TelegramDirectTransport implements MessengerTransport
 		}
 
 		$payload['text'] = $message->content;
-		$messageId = method_exists($notifiable, 'jd') ? $notifiable->jd('telegram.message_id') : null;
-		$api = $this->api();
+		$messageId = !$this->proxy && method_exists($notifiable, 'jd') ? $notifiable->jd('telegram.message_id') : null;
+		$api = $this->messageApi();
 
 		if ($messageId) {
 			$payload['message_id'] = $messageId;
@@ -65,12 +73,19 @@ class TelegramDirectTransport implements MessengerTransport
 
 		$response = $api->sendMessage($payload);
 
-		if ($response && method_exists($notifiable, 'jd')) {
+		if (!$this->proxy && $response && method_exists($notifiable, 'jd')) {
 			$notifiable->jd('telegram.message_id', $response->getMessageId());
 			$notifiable->save();
 		}
 
 		return $this->normalize($response);
+	}
+
+	private function messageApi(): Api
+	{
+		return $this->proxy
+			? new Api($this->proxy->token(), false, new GuzzleHttpClient($this->proxy->http()), $this->proxy->baseUrl())
+			: $this->api();
 	}
 
 	protected function api(): Api
