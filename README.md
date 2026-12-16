@@ -1,8 +1,6 @@
 # Vegas Messenger Notification
 
-Unified Telegram and MAX notification channels for Laravel. Choose direct delivery, the Vegas proxy, or the signed relay independently for each channel.
-
-Configure the bot or Services key and chat ID in the consuming application.
+Send Laravel notifications to Telegram and MAX. Each channel can use its own bot (`direct`), a site token from Vegas Services (`vegas-proxy`), or be disabled (`off` or empty, the default).
 
 ## Installation
 
@@ -13,7 +11,27 @@ php artisan vendor:publish --tag=messenger-config
 
 ## Configuration
 
-Direct Telegram and relay MAX:
+### Vegas Services
+
+In the site's settings in Vegas Services, enable each channel you need, issue its token and allow the destination chat. Put each token and chat ID in the application's `.env` file. Leave unused channels disabled.
+
+```dotenv
+TELEGRAM_NOTIFICATION_DRIVER=vegas-proxy
+TELEGRAM_VEGAS_TOKEN=
+TELEGRAM_CHANNEL_DEFAULT_ID=
+
+MAX_NOTIFICATION_DRIVER=vegas-proxy
+MAX_VEGAS_TOKEN=
+MAX_CHANNEL_DEFAULT_ID=
+```
+
+The proxy supports text, buttons and documents. It sends an idempotency key with the send request and returns the messenger's response. For MAX, the client uploads the attachment before sending and reports upload failures to Services.
+
+The package selects the channel URL under `https://services.vegas-dev.com`. Override the root with `VEGAS_SERVICES_URL` or the connection timeout with `VEGAS_SERVICES_CONNECT_TIMEOUT` (default 5 seconds). Channel overrides `TELEGRAM_BOT_API_URL` and `MAX_BOT_API_URL` take priority. For Telegram the URL must end in `/bot` so the SDK can append the token and method.
+
+### Direct delivery
+
+Use the bot token for each direct channel. You can also use direct delivery on one channel and the proxy on the other.
 
 ```dotenv
 TELEGRAM_NOTIFICATION_DRIVER=direct
@@ -21,14 +39,16 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHANNEL_DEFAULT_ID=
 TELEGRAM_PROXY=
 
-MAX_NOTIFICATION_DRIVER=vegas-services
-
-VEGAS_SERVICES_URL=
-VEGAS_SERVICES_PROJECT=
-VEGAS_SERVICES_SIGNING_KEY=
+MAX_NOTIFICATION_DRIVER=direct
+MAX_BOT_TOKEN=
+MAX_CHANNEL_DEFAULT_ID=
 ```
 
-Supported drivers are `direct`, `vegas-services`, and `off`. An empty driver also disables the channel and is the default. If `VEGAS_SERVICES_SIGNING_KEY` is empty, a stable signing key is derived from the application's `APP_KEY`.
+### Upgrading to 1.3
+
+Version 1.3 removes the `vegas-services` driver. Before updating, switch affected channels to `vegas-proxy` and configure the site tokens and allowed chats shown above. The old driver name now raises an unsupported driver error.
+
+If you published the config, compare it with [the package defaults](config/messenger.php). Keep your channel settings, add any missing `vegas_token` entries and remove `project`, `signing_key` and `timeout` from `vegas_services`. Clear cached configuration with `php artisan config:clear` after updating.
 
 ## Laravel notifications
 
@@ -52,16 +72,16 @@ public function toMessenger($notifiable)
 
 ## Link previews
 
-Each notification can override link previews for both Telegram and MAX:
+Each notification can override link previews for both Telegram and MAX.
 
 ```php
 return MessengerMessage::create($text)
-    ->linkPreview(false); // true allows previews; null restores the channel default
+    ->linkPreview(false); // true allows previews, null restores the channel default
 ```
 
 Set `channels.max.link_preview` or `channels.telegram.link_preview` in `config/messenger.php` to `true`, `false`, or `null`. The message setting takes priority over the channel default. A `null` default preserves the messenger's standard behavior. Existing notifications keep their behavior until a setting is supplied.
 
-Direct transports map the choice to each messenger API. The relay sends the resolved boolean as `message.disable_link_preview`; an omitted field preserves the relay's existing behavior. Vegas Services must support this field before clients enable it. Telegram document captions do not support link preview options. MAX applies this option to new messages, not edits; previews already present in an existing message are not removed by an edit.
+Both drivers apply the same preview settings. Telegram document captions have no preview option. MAX applies the setting when sending a new message. Editing a message leaves any existing preview in place.
 
 ## Documents
 
@@ -78,20 +98,10 @@ app(MessengerNotifier::class)->send(
 
 ## Diagnostics
 
+These commands send real test notifications to the configured chats. Disabled channels are skipped.
+
 ```bash
-php artisan messenger:signing-key
-php artisan messenger:test all
 php artisan messenger:test telegram
 php artisan messenger:test max
+php artisan messenger:test all
 ```
-
-## Relay contract
-
-Relay requests are sent to `VEGAS_SERVICES_URL/api/v1/notifications` as signed JSON. The HMAC-SHA256 signature covers the timestamp, project slug, and exact request body. Document contents are included as Base64 and should be limited by the relay server.
-### Драйвер `vegas-proxy`
-
-Для новых подключений задайте `TELEGRAM_NOTIFICATION_DRIVER=vegas-proxy` или `MAX_NOTIFICATION_DRIVER=vegas-proxy`. Укажите ключ Services в `TELEGRAM_VEGAS_TOKEN` или `MAX_VEGAS_TOKEN` и ID разрешённого чата в `TELEGRAM_CHANNEL_DEFAULT_ID` или `MAX_CHANNEL_DEFAULT_ID`. Ключи и чаты настраиваются в карточке сайта в Services.
-
-Пакет выбирает базовый URL Services по каналу. `VEGAS_SERVICES_URL` переопределяет адрес сервиса. `TELEGRAM_BOT_API_URL` и `MAX_BOT_API_URL` переопределяют базовые адреса отдельных каналов. Для Telegram отдельный адрес должен заканчиваться на `/bot`, чтобы SDK добавил ключ и имя метода.
-
-Драйвер поддерживает текст, кнопки и документы. Он возвращает сообщение, полученное от API мессенджера, и передаёт ключ идемпотентности при отправке. Для MAX пакет запрашивает URL, загружает файл и отправляет сообщение штатным клиентом. Если загрузка вложения сорвалась, пакет сообщает Services об ошибке уведомления.

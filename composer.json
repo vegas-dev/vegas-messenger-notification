@@ -1,6 +1,6 @@
 {
     "name": "vegas/messenger-notification",
-    "description": "Unified Telegram and MAX notification channels for Laravel with direct and relay transports",
+    "description": "Unified Telegram and MAX notification channels for Laravel with direct delivery and Vegas Services proxy support",
     "keywords": [
         "laravel",
         "notifications",

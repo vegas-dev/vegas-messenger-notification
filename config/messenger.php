@@ -23,9 +23,6 @@ return [
 
 	'vegas_services' => [
 		'url' => env('VEGAS_SERVICES_URL'),
-		'project' => env('VEGAS_SERVICES_PROJECT', env('APP_NAME')),
-		'signing_key' => env('VEGAS_SERVICES_SIGNING_KEY'),
 		'connect_timeout' => (int) env('VEGAS_SERVICES_CONNECT_TIMEOUT', 5),
-		'timeout' => (int) env('VEGAS_SERVICES_TIMEOUT', 15),
 	],
 ];

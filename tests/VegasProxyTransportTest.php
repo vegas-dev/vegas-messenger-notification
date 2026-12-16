@@ -5,6 +5,7 @@ namespace Vegas\MessengerNotification\Tests;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use RuntimeException;
 use Vegas\MessengerNotification\MessengerTransportResolver;
 use Vegas\MessengerNotification\Support\MaxProxyClient;
 use Vegas\MessengerNotification\Support\ProxyConnection;
@@ -12,7 +13,7 @@ use Vegas\MessengerNotification\Transports\VegasProxyTransport;
 
 class VegasProxyTransportTest extends TestCase
 {
-	public function testTheDriverUsesTheServicesAddressAndHonorsAnExplicitOverride()
+	public function test_the_driver_uses_the_services_address_and_honors_an_explicit_override()
 	{
 		config([
 			'messenger.channels.telegram.driver' => 'vegas-proxy',
@@ -26,11 +27,26 @@ class VegasProxyTransportTest extends TestCase
 		$this->assertSame('https://proxy.example.test/max', (new ProxyConnection('max', 'event'))->baseUrl());
 	}
 
-	public function testMaxUsesChatIdAndPassesIdempotencyOnlyToTheSendEndpoint()
+	public function test_proxy_requires_its_own_channel_token(): void
+	{
+		config([
+			'messenger.channels.telegram.vegas_token' => null,
+			'messenger.channels.telegram.token' => 'direct-bot-token',
+			'messenger.channels.max.vegas_token' => 'max-services-key',
+		]);
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('TELEGRAM_VEGAS_TOKEN is not configured.');
+
+		new ProxyConnection('telegram', 'event');
+	}
+
+	public function test_max_uses_chat_id_and_passes_idempotency_only_to_the_send_endpoint()
 	{
 		config(['messenger.channels.max.vegas_token' => 'max-services-key']);
 		$history = [];
-		$proxy = new class('max', 'event') extends ProxyConnection {
+		$proxy = new class('max', 'event') extends ProxyConnection
+		{
 			public $client;
 
 			public function http(): \GuzzleHttp\Client
